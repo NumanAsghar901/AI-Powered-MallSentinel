@@ -8,6 +8,12 @@ MallSentinel will watch a mall's existing CCTV cameras for SOP violations in its
 
 ![MallSentinel landing page with the interactive 3D hero](docs/screenshots/landing-hero.jpg)
 
+## About MallSentinel
+
+MallSentinel is a compliance monitoring web app for Pakistani malls and marts. The project focuses on standard operating procedures (SOPs) in bakery, meat shop, and security departments.
+
+The current version includes role-based dashboards for admins, supervisors, and employees, along with account management, supervisor-issued penalties, and a tamper-evident audit ledger. The planned AI workflow will use existing CCTV feeds to detect potential SOP violations, match them to the relevant SOP clause, draft incident briefs, and alert supervisors and employees for review.
+
 ## Project status
 
 | Phase | Scope | Status |
