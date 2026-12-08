@@ -261,6 +261,7 @@ export function EmployeesPage() {
         destructive
         loading={remove.isPending}
         onConfirm={() => toRemove && remove.mutate(toRemove)}
+
       />
     </>
   )
