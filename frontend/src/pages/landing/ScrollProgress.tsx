@@ -1,3 +1,4 @@
+//Fahad
 import { useEffect, useRef } from 'react'
 
 /** Thin teal bar at the very top that fills as the page scrolls. Updates a CSS variable, so no re-renders. */
