@@ -1,3 +1,4 @@
+//Fahad
 import { Pause, Play } from 'lucide-react'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { cn } from '@/lib/utils'
