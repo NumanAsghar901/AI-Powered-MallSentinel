@@ -1,3 +1,4 @@
+//Fahad
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
 const QUERY = '(prefers-reduced-motion: reduce)'
