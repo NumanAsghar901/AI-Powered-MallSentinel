@@ -1,3 +1,4 @@
+//Fahad
 /** Public-site constants. Contact details are placeholders: replace before launch. */
 export const SITE = {
   name: 'MallSentinel',
