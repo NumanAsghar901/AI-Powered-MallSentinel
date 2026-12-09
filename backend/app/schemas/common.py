@@ -9,14 +9,17 @@ T = TypeVar("T")
 def _check_password(value: str) -> str:
     has_letter = False
     has_digit = False
+    has_special = False
     for ch in value:
         if ch.isalpha():
             has_letter = True
         elif ch.isdigit():
             has_digit = True
-        if has_letter and has_digit:
+        elif not ch.isspace():
+            has_special = True
+        if has_letter and has_digit and has_special:
             return value
-    raise ValueError("Password must contain at least one letter and one number")
+    raise ValueError("Password must contain at least one letter, one number, and one special character")
 
 
 Password = Annotated[str, Field(min_length=8, max_length=128), AfterValidator(_check_password)]

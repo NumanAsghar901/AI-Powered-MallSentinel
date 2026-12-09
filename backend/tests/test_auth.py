@@ -206,6 +206,8 @@ async def test_reset_validation_errors(client):
     assert r.status_code == 422
     r = await client.post(f"{API}/auth/reset-password", json={"token": "x" * 40, "new_password": "onlyletters"})
     assert r.status_code == 422
+    r = await client.post(f"{API}/auth/reset-password", json={"token": "x" * 40, "new_password": "LettersAnd123"})
+    assert r.status_code == 422
     r = await client.post(f"{API}/auth/reset-password", json={"token": "x" * 40, "new_password": NEW_PASSWORD})
     assert r.status_code == 400 and r.json()["code"] == "RESET_TOKEN_INVALID"
 

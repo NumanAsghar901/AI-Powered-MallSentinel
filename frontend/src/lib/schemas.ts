@@ -1,12 +1,13 @@
 import { z } from 'zod'
 
-/** Mirrors the backend rule: 8–128 chars with at least one letter and one number. */
+/** Mirrors the backend rule: 8–128 chars with at least one letter, one number, and one special character. */
 export const passwordSchema = z
   .string()
   .min(8, 'Use at least 8 characters')
   .max(128, 'Use at most 128 characters')
   .regex(/[A-Za-z]/, 'Include at least one letter')
   .regex(/\d/, 'Include at least one number')
+  .regex(/[^A-Za-z0-9\s]/, 'Include at least one special character')
 
 export const phoneSchema = z
   .string()

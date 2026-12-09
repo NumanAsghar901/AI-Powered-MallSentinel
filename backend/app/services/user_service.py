@@ -23,9 +23,9 @@ from app.models import (
     UserStatus,
 )
 from app.schemas.user import EmployeeCreate, EmployeeUpdate, SupervisorCreate, SupervisorUpdate
-from app.services import audit_service
+from app.services import audit_service, email_service
 from app.services.audit_service import AuditAction
-from app.services.auth_service import revoke_all_sessions
+from app.services.auth_service import resolve_frontend_url, revoke_all_sessions
 
 SortField = Literal["full_name", "email", "role", "status", "created_at", "last_login_at"]
 SortOrder = Literal["asc", "desc"]
@@ -249,7 +249,9 @@ async def get_supervisor(db: AsyncSession, user_id: uuid.UUID) -> User:
     return user
 
 
-async def create_supervisor(db: AsyncSession, actor: User, data: SupervisorCreate, ip: str | None) -> User:
+async def create_supervisor(
+    db: AsyncSession, actor: User, data: SupervisorCreate, ip: str | None, frontend_url: str | None = None
+) -> User:
     await _ensure_email_free(db, data.email)
     dept = await _ensure_department(db, data.department_id)
     user = User(
@@ -270,7 +272,18 @@ async def create_supervisor(db: AsyncSession, actor: User, data: SupervisorCreat
         details={"email": user.email, "role": "supervisor", "department": dept.code}, ip=ip,
     )
     await db.commit()
-    return await _reload(db, user.id)
+    created = await _reload(db, user.id)
+    login_url = f"{(frontend_url or resolve_frontend_url()).rstrip('/')}/login"
+    await email_service.send_account_credentials(
+        to=created.email,
+        full_name=created.full_name,
+        role="Supervisor",
+        department_name=dept.name,
+        password=data.password,
+        login_url=login_url,
+        created_by_name=actor.full_name,
+    )
+    return created
 
 
 async def update_supervisor(
@@ -381,7 +394,7 @@ async def get_department_employee(db: AsyncSession, actor: User, user_id: uuid.U
 
 
 async def create_department_employee(
-    db: AsyncSession, actor: User, data: EmployeeCreate, ip: str | None
+    db: AsyncSession, actor: User, data: EmployeeCreate, ip: str | None, frontend_url: str | None = None
 ) -> User:
     target_dept = await _resolve_target_department(db, data.department_id, data.assigned_area)
     dept_id = target_dept.id if target_dept else _supervisor_department(actor)
@@ -413,7 +426,18 @@ async def create_department_employee(
         details={"email": user.email, "role": "employee", "department": dept.code}, ip=ip,
     )
     await db.commit()
-    return await _reload(db, user.id)
+    created = await _reload(db, user.id)
+    login_url = f"{(frontend_url or resolve_frontend_url()).rstrip('/')}/login"
+    await email_service.send_account_credentials(
+        to=created.email,
+        full_name=created.full_name,
+        role="Employee",
+        department_name=dept.name,
+        password=data.password,
+        login_url=login_url,
+        created_by_name=actor.full_name,
+    )
+    return created
 
 
 async def update_department_employee(

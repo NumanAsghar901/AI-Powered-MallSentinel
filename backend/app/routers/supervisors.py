@@ -9,7 +9,7 @@ from app.db.session import get_db
 from app.models import User, UserRole, UserStatus
 from app.schemas.common import Page
 from app.schemas.user import SupervisorCreate, SupervisorUpdate, UserOut
-from app.services import user_service
+from app.services import auth_service, user_service
 from app.services.user_service import SortField, SortOrder
 
 # Admins manage supervisors only. Employees belong to their supervisor and are invisible to admins.
@@ -48,7 +48,8 @@ async def list_supervisors(
 async def create_supervisor(
     body: SupervisorCreate, request: Request, actor: User = AdminOnly, db: AsyncSession = Depends(get_db)
 ) -> UserOut:
-    user = await user_service.create_supervisor(db, actor, body, client_ip(request))
+    frontend_url = auth_service.resolve_frontend_url(request)
+    user = await user_service.create_supervisor(db, actor, body, client_ip(request), frontend_url=frontend_url)
     await cache.delete("supervisors:stats")
     return UserOut.from_user(user)
 

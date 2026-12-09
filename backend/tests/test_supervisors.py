@@ -204,3 +204,18 @@ async def test_supervisor_created_audit_row(client, world, admin_h, db):
     )
     assert row and row.actor_email == admin_email and row.details["role"] == "supervisor"
     assert NEW_PW not in str(row.details)
+
+
+async def test_create_supervisor_sends_credentials_email(client, world, admin_h, sent_credential_emails):
+    r = await client.post(
+        f"{API}/supervisors",
+        headers={**admin_h, "Origin": "https://mallsentinel.vercel.app"},
+        json=_payload(world),
+    )
+    assert r.status_code == 201
+    assert len(sent_credential_emails) == 1
+    msg = sent_credential_emails[0]
+    assert msg["to"] == "new.supervisor@mallsentinel-tests.com"
+    assert msg["role"] == "Supervisor"
+    assert msg["password"] == NEW_PW
+    assert msg["login_url"] == "https://mallsentinel.vercel.app/login"

@@ -38,8 +38,8 @@ from app.models import (  # noqa: E402
 from app.services import email_service  # noqa: E402
 
 # Random per run: no credentials are hardcoded anywhere.
-PASSWORD = "Aa1" + secrets.token_urlsafe(9)
-NEW_PASSWORD = "Bb2" + secrets.token_urlsafe(9)
+PASSWORD = "Aa1!" + secrets.token_urlsafe(9)
+NEW_PASSWORD = "Bb2!" + secrets.token_urlsafe(9)
 API = settings.API_PREFIX
 
 
@@ -99,6 +99,34 @@ def sent_emails(monkeypatch) -> list[dict[str, str]]:
         outbox.append({"to": to, "url": reset_url, "token": reset_url.split("token=")[1]})
 
     monkeypatch.setattr(email_service, "send_password_reset", fake)
+    return outbox
+
+
+@pytest.fixture(autouse=True)
+def sent_credential_emails(monkeypatch) -> list[dict[str, str]]:
+    """Capture account credential emails instead of talking to SMTP."""
+    outbox: list[dict[str, str]] = []
+
+    async def fake(
+        to: str,
+        full_name: str,
+        role: str,
+        department_name: str,
+        password: str,
+        login_url: str,
+        created_by_name: str | None = None,
+    ) -> None:
+        outbox.append({
+            "to": to,
+            "full_name": full_name,
+            "role": role,
+            "department_name": department_name,
+            "password": password,
+            "login_url": login_url,
+            "created_by_name": created_by_name or "",
+        })
+
+    monkeypatch.setattr(email_service, "send_account_credentials", fake)
     return outbox
 
 

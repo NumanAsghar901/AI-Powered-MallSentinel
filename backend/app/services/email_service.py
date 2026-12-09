@@ -273,3 +273,69 @@ async def send_penalty_notice(to: str, n: PenaltyNotice) -> None:
 
     html_body = _shell(inner_html)
     await send_email(to, f"MallSentinel Notice: Penalty Issued ({n.penalty})", "\n".join(text_lines), html_body)
+
+
+async def send_account_credentials(
+    to: str,
+    full_name: str,
+    role: str,
+    department_name: str,
+    password: str,
+    login_url: str,
+    created_by_name: str | None = None,
+) -> None:
+    """Send sign-in credentials to a newly created supervisor or employee. Never raises on SMTP failure."""
+    creator_line = f" by {created_by_name}" if created_by_name else ""
+    text_body = (
+        f"Hello {full_name},\n\n"
+        f"Your MallSentinel {role} account for the {department_name} department has been created{creator_line}.\n\n"
+        "Sign-in Credentials:\n"
+        f"  Email:    {to}\n"
+        f"  Password: {password}\n"
+        f"  Sign in:  {login_url}\n\n"
+        "For security, please sign in and update your password if needed.\n\n"
+        "— MallSentinel"
+    )
+    inner_html = f"""
+      <h3 style="margin:0 0 12px;color:#ffffff;font-size:20px;font-weight:700;letter-spacing:-0.3px;">
+        Welcome to MallSentinel
+      </h3>
+      <p style="margin:0 0 18px;color:#cbd5e1;font-size:14px;line-height:1.6;">
+        Hello <strong>{html.escape(full_name)}</strong>,<br>
+        Your <strong>{html.escape(role)}</strong> account for the <strong>{html.escape(department_name)}</strong> department has been created{html.escape(creator_line)}.
+      </p>
+
+      <table style="width:100%;border-collapse:collapse;background:#0f172a;border-radius:10px;overflow:hidden;border:1px solid #1e293b;margin:18px 0;">
+        <tr>
+          <td style="padding:12px 16px;border-bottom:1px solid #1e293b;color:#94a3b8;font-size:13px;width:34%;">Role</td>
+          <td style="padding:12px 16px;border-bottom:1px solid #1e293b;color:#f8fafc;font-size:14px;font-weight:600;">{html.escape(role)}</td>
+        </tr>
+        <tr>
+          <td style="padding:12px 16px;border-bottom:1px solid #1e293b;color:#94a3b8;font-size:13px;">Department</td>
+          <td style="padding:12px 16px;border-bottom:1px solid #1e293b;color:#f8fafc;font-size:14px;font-weight:600;">{html.escape(department_name)}</td>
+        </tr>
+        <tr>
+          <td style="padding:12px 16px;border-bottom:1px solid #1e293b;color:#94a3b8;font-size:13px;">Email</td>
+          <td style="padding:12px 16px;border-bottom:1px solid #1e293b;color:#38bdf8;font-size:14px;font-weight:600;">{html.escape(to)}</td>
+        </tr>
+        <tr>
+          <td style="padding:12px 16px;color:#94a3b8;font-size:13px;">Password</td>
+          <td style="padding:12px 16px;color:#f8fafc;font-size:14px;font-family:monospace;font-weight:600;">{html.escape(password)}</td>
+        </tr>
+      </table>
+
+      <p style="margin:24px 0;">
+        <a href="{html.escape(login_url)}" style="background:#0891b2;color:#ffffff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block;">
+          Sign in to MallSentinel
+        </a>
+      </p>
+
+      <div style="margin-top:18px;padding:12px 14px;background:rgba(148,163,184,0.08);border-radius:8px;font-size:12px;color:#94a3b8;">
+        Keep these credentials confidential. You can also reset your password anytime from the sign-in page.
+      </div>"""
+
+    html_body = _shell(inner_html)
+    try:
+        await send_email(to, "Your MallSentinel Sign-In Credentials", text_body, html_body)
+    except Exception:  # noqa: BLE001 - email failure must not block account creation
+        logger.exception("Failed to send account credentials email to %s", to)

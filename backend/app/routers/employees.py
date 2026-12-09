@@ -8,7 +8,7 @@ from app.db.session import get_db
 from app.models import User, UserRole, UserStatus
 from app.schemas.common import Page
 from app.schemas.user import EmployeeCreate, EmployeeUpdate, UserOut
-from app.services import user_service
+from app.services import auth_service, user_service
 from app.services.user_service import SortField, SortOrder
 
 router = APIRouter(prefix="/employees", tags=["employees (supervisor)"])
@@ -36,7 +36,10 @@ async def list_employees(
 async def create_employee(
     body: EmployeeCreate, request: Request, actor: User = SupervisorOnly, db: AsyncSession = Depends(get_db)
 ) -> UserOut:
-    return UserOut.from_user(await user_service.create_department_employee(db, actor, body, client_ip(request)))
+    frontend_url = auth_service.resolve_frontend_url(request)
+    return UserOut.from_user(
+        await user_service.create_department_employee(db, actor, body, client_ip(request), frontend_url=frontend_url)
+    )
 
 
 @router.get("/{user_id}", response_model=UserOut)

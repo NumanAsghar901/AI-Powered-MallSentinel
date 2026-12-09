@@ -125,3 +125,18 @@ async def test_admin_cannot_see_or_manage_employees(client, world, admin_h):
 async def test_employee_can_read_only_self(client, world, emp_h):
     r = await client.get(f"{API}/auth/me", headers=emp_h)
     assert r.json()["email"] == world.bakery_emp.email
+
+
+async def test_create_employee_sends_credentials_email(client, sup_h, sent_credential_emails):
+    r = await client.post(
+        f"{API}/employees",
+        headers={**sup_h, "Origin": "https://mallsentinel.vercel.app"},
+        json=_body(),
+    )
+    assert r.status_code == 201
+    assert len(sent_credential_emails) == 1
+    msg = sent_credential_emails[0]
+    assert msg["to"] == "fresh.hire@mallsentinel-tests.com"
+    assert msg["role"] == "Employee"
+    assert msg["password"] == PW
+    assert msg["login_url"] == "https://mallsentinel.vercel.app/login"
