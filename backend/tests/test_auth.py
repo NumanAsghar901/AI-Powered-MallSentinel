@@ -225,6 +225,38 @@ async def test_disabled_user_gets_no_reset_email(client, world, db, sent_emails)
     assert sent_emails == []
 
 
+async def test_forgot_password_ignores_wildcard_frontend_url_and_uses_allowed_origin(
+    client, world, sent_emails, monkeypatch
+):
+    monkeypatch.setattr(settings, "FRONTEND_URL", "http://*")
+    r = await client.post(
+        f"{API}/auth/forgot-password",
+        json={"email": world.admin.email},
+        headers={"Origin": "https://mall-sentinel.vercel.app"},
+    )
+    assert r.status_code == 202
+    assert sent_emails[0]["url"].startswith("https://mall-sentinel.vercel.app/reset-password?token=")
+
+
+async def test_forgot_password_never_emits_wildcard_url_without_origin(client, world, sent_emails, monkeypatch):
+    monkeypatch.setattr(settings, "FRONTEND_URL", "*")
+    r = await client.post(f"{API}/auth/forgot-password", json={"email": world.admin.email})
+    assert r.status_code == 202
+    assert "*" not in sent_emails[0]["url"]
+    assert "/reset-password?token=" in sent_emails[0]["url"]
+
+
+async def test_forgot_password_prefers_explicit_production_frontend_url(client, world, sent_emails, monkeypatch):
+    monkeypatch.setattr(settings, "FRONTEND_URL", "https://app.mallsentinel.pk")
+    r = await client.post(
+        f"{API}/auth/forgot-password",
+        json={"email": world.admin.email},
+        headers={"Origin": "https://mall-sentinel.vercel.app"},
+    )
+    assert r.status_code == 202
+    assert sent_emails[0]["url"].startswith("https://app.mallsentinel.pk/reset-password?token=")
+
+
 async def test_google_ready_columns_exist_and_password_hash_nullable(db):
     from sqlalchemy import text
     rows = (await db.execute(text(

@@ -40,7 +40,18 @@ class Settings(BaseSettings):
 
     # Comma-separated list of allowed frontend origins.
     CORS_ORIGINS: str = "http://localhost:5173"
+    CORS_ORIGIN_REGEX: str = r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+)(:\d+)?$|^https://.*\.vercel\.app$"
     FRONTEND_URL: str = "http://localhost:5173"
+
+    @field_validator("FRONTEND_URL", mode="before")
+    @classmethod
+    def _normalize_frontend_url(cls, v: str) -> str:
+        if not isinstance(v, str):
+            return "http://localhost:5173"
+        cleaned = v.strip().rstrip("/")
+        if not cleaned or "*" in cleaned:
+            return ""
+        return cleaned
 
     LOGIN_MAX_ATTEMPTS: int = 5
     LOGIN_LOCKOUT_MINUTES: int = 15

@@ -83,7 +83,8 @@ async def me(user: User = Depends(require_role(*ANY_ROLE))) -> UserOut:
 async def forgot_password(
     body: ForgotPasswordRequest, request: Request, db: AsyncSession = Depends(get_db)
 ) -> Message:
-    await auth_service.forgot_password(db, body.email, client_ip(request))
+    frontend_url = auth_service.resolve_frontend_url(request)
+    await auth_service.forgot_password(db, body.email, client_ip(request), frontend_url=frontend_url)
     return Message(detail="If an account exists for that email, a reset link has been sent.")
 
 

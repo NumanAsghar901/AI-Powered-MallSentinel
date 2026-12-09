@@ -1,7 +1,10 @@
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import timedelta
+from urllib.parse import urlparse
 
+from fastapi import Request
 from sqlalchemy import select, update
 from sqlalchemy.orm import joinedload
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -232,7 +235,62 @@ async def logout(db: AsyncSession, raw_token: str | None, ip: str | None) -> Non
     invalidate_user_cache(token.user_id)
 
 
-async def forgot_password(db: AsyncSession, email: str, ip: str | None) -> None:
+def _origin_from_url(url: str | None) -> str | None:
+    if not url:
+        return None
+    cleaned = url.strip().rstrip("/")
+    if not cleaned or "*" in cleaned or any(ch.isspace() for ch in cleaned):
+        return None
+    parsed = urlparse(cleaned)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return None
+    return f"{parsed.scheme}://{parsed.netloc}"
+
+
+def _is_localhost_origin(origin: str) -> bool:
+    hostname = urlparse(origin).hostname
+    return hostname in ("localhost", "127.0.0.1", "0.0.0.0")
+
+
+def _is_allowed_origin(origin: str) -> bool:
+    if origin in settings.cors_origins or "*" in settings.cors_origins:
+        return True
+    return re.match(settings.CORS_ORIGIN_REGEX, origin) is not None
+
+
+def resolve_frontend_url(request: Request | None = None) -> str:
+    """Resolve a valid frontend base URL, avoiding wildcard or stale localhost defaults in production."""
+    configured = _origin_from_url(settings.FRONTEND_URL)
+    if configured and not _is_localhost_origin(configured):
+        return configured
+
+    if request is not None:
+        for header in ("origin", "referer"):
+            candidate = _origin_from_url(request.headers.get(header))
+            if candidate and _is_allowed_origin(candidate):
+                return candidate
+
+        forwarded_host = request.headers.get("x-forwarded-host")
+        if forwarded_host:
+            proto = request.headers.get("x-forwarded-proto") or request.url.scheme or "https"
+            forwarded_origin = _origin_from_url(f"{proto.split(',')[0].strip()}://{forwarded_host.split(',')[0].strip()}")
+            if forwarded_origin and not _is_localhost_origin(forwarded_origin):
+                return forwarded_origin
+
+    if configured:
+        return configured
+
+    if request is not None:
+        base_origin = _origin_from_url(str(request.base_url))
+        if base_origin:
+            return base_origin
+
+    return "http://localhost:5173"
+
+
+async def forgot_password(
+    db: AsyncSession, email: str, ip: str | None, frontend_url: str | None = None
+) -> None:
     """Always succeeds from the caller's point of view (no account enumeration)."""
     user = await db.scalar(
         select(User)
@@ -275,7 +333,8 @@ async def forgot_password(db: AsyncSession, email: str, ip: str | None) -> None:
     )
     await db.commit()
 
-    reset_url = f"{settings.FRONTEND_URL.rstrip('/')}/reset-password?token={raw}"
+    base_url = _origin_from_url(frontend_url) or resolve_frontend_url()
+    reset_url = f"{base_url}/reset-password?token={raw}"
     await email_service.send_password_reset(user.email, user.full_name, reset_url)
 
 
