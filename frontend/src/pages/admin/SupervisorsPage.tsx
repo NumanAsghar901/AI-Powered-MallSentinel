@@ -1,6 +1,6 @@
 //Sohaib's file
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, CheckCircle2, LockOpen, Pencil, Plus, Search, UserX } from 'lucide-react'
+import { Ban, CheckCircle2, LockOpen, Pencil, Plus, Search, Trash2, UserX } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -9,7 +9,7 @@ import { Pagination } from '@/components/Pagination'
 import { EmptyState, ErrorState } from '@/components/StateViews'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useToast } from '@/components/ui/toast'
@@ -41,6 +41,7 @@ export function SupervisorsPage() {
   const [formOpen, setFormOpen] = useState(urlParams.get('new') === '1')
   const [editing, setEditing] = useState<User | null>(null)
   const [toDisable, setToDisable] = useState<User | null>(null)
+  const [toDelete, setToDelete] = useState<User | null>(null)
 
   const debouncedSearch = useDebounced(search.trim())
   const params: UserListParams = {
@@ -84,6 +85,18 @@ export function SupervisorsPage() {
     },
     onError: failure,
   })
+  const remove = useMutation({
+    mutationFn: (user: User) => api.supervisors.remove(user.id),
+    onSuccess: (_, user) => {
+      toast.success(`${user.full_name} was deleted from the database.`)
+      setToDelete(null)
+      refresh()
+    },
+    onError: (err) => {
+      setToDelete(null)
+      failure(err)
+    },
+  })
 
   const resetPage = <T,>(setter: (v: T) => void) => (v: T) => {
     setter(v)
@@ -108,7 +121,13 @@ export function SupervisorsPage() {
     setEditing(null)
     setFormOpen(true)
   }
-  const busyId = toggleStatus.isPending ? toggleStatus.variables.user.id : unlock.isPending ? unlock.variables.id : null
+  const busyId = toggleStatus.isPending
+    ? toggleStatus.variables.user.id
+    : unlock.isPending
+      ? unlock.variables.id
+      : remove.isPending
+        ? remove.variables.id
+        : null
 
   return (
     <>
@@ -194,7 +213,7 @@ export function SupervisorsPage() {
                     </DropdownMenuItem>
                   )}
                   {u.status === 'active' ? (
-                    <DropdownMenuItem destructive onSelect={() => setToDisable(u)}>
+                    <DropdownMenuItem onSelect={() => setToDisable(u)}>
                       <Ban /> Disable
                     </DropdownMenuItem>
                   ) : (
@@ -202,6 +221,10 @@ export function SupervisorsPage() {
                       <CheckCircle2 /> Enable
                     </DropdownMenuItem>
                   )}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem destructive onSelect={() => setToDelete(u)}>
+                    <Trash2 /> Delete
+                  </DropdownMenuItem>
                 </>
               )}
             />
@@ -230,6 +253,17 @@ export function SupervisorsPage() {
         destructive
         loading={toggleStatus.isPending}
         onConfirm={() => toDisable && toggleStatus.mutate({ user: toDisable, enable: false })}
+      />
+
+      <ConfirmDialog
+        open={toDelete !== null}
+        onOpenChange={(o) => !o && setToDelete(null)}
+        title={`Delete ${toDelete?.full_name ?? 'supervisor'}?`}
+        description="This permanently deletes their account from the database. You can re-create an account with the same email later."
+        confirmLabel="Delete supervisor"
+        destructive
+        loading={remove.isPending}
+        onConfirm={() => toDelete && remove.mutate(toDelete)}
       />
     </>
   )

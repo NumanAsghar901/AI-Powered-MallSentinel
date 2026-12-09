@@ -7,16 +7,18 @@
 import uuid
 from typing import Any, Literal
 
-from sqlalchemy import Select, func, or_, select, update
+from sqlalchemy import Select, delete, func, or_, select, update
 from sqlalchemy.orm import joinedload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import cache
+from app.core.deps import invalidate_user_cache
 from app.core.errors import BadRequest, Conflict, Forbidden, NotFound
 from app.core.security import hash_password, utcnow
 from app.models import (
     Department,
     EmployeeProfile,
+    Penalty,
     SupervisorProfile,
     User,
     UserRole,
@@ -287,7 +289,12 @@ async def create_supervisor(
 
 
 async def update_supervisor(
-    db: AsyncSession, actor: User, user_id: uuid.UUID, data: SupervisorUpdate, ip: str | None
+    db: AsyncSession,
+    actor: User,
+    user_id: uuid.UUID,
+    data: SupervisorUpdate,
+    ip: str | None,
+    frontend_url: str | None = None,
 ) -> User:
     target = await get_supervisor(db, user_id)
     fields = data.model_fields_set
@@ -329,7 +336,22 @@ async def update_supervisor(
             details={"fields": changed}, ip=ip,
         )
     await db.commit()
-    return await _reload(db, target.id)
+    updated = await _reload(db, target.id)
+    if changed:
+        invalidate_user_cache(target.id)
+        dept_name = updated.department.name if updated.department else "Assigned"
+        login_url = f"{(frontend_url or resolve_frontend_url()).rstrip('/')}/login"
+        await email_service.send_account_credentials(
+            to=updated.email,
+            full_name=updated.full_name,
+            role="Supervisor",
+            department_name=dept_name,
+            password=data.password if "password" in changed else None,
+            login_url=login_url,
+            created_by_name=actor.full_name,
+            is_update=True,
+        )
+    return updated
 
 
 async def set_supervisor_status(
@@ -349,6 +371,24 @@ async def set_supervisor_status(
 async def unlock_supervisor(db: AsyncSession, actor: User, user_id: uuid.UUID, ip: str | None) -> User:
     target = await get_supervisor(db, user_id)
     return await _unlock(db, actor, target, ip)
+
+
+async def remove_supervisor(db: AsyncSession, actor: User, user_id: uuid.UUID, ip: str | None) -> None:
+    """Permanently delete a supervisor from the database."""
+    target = await get_supervisor(db, user_id)
+    await db.execute(
+        update(EmployeeProfile).where(EmployeeProfile.supervisor_id == target.id).values(supervisor_id=None)
+    )
+    await db.execute(
+        update(Penalty).where(Penalty.issued_by_id == target.id).values(issued_by_id=actor.id)
+    )
+    await audit_service.record(
+        db, AuditAction.USER_REMOVED, actor=actor, entity_type="user", entity_id=target.id,
+        details={"email": target.email, "role": "supervisor"}, ip=ip,
+    )
+    await db.delete(target)
+    await db.commit()
+    invalidate_user_cache(target.id)
 
 
 async def _unlock(db: AsyncSession, actor: User, target: User, ip: str | None) -> User:
@@ -441,7 +481,12 @@ async def create_department_employee(
 
 
 async def update_department_employee(
-    db: AsyncSession, actor: User, user_id: uuid.UUID, data: EmployeeUpdate, ip: str | None
+    db: AsyncSession,
+    actor: User,
+    user_id: uuid.UUID,
+    data: EmployeeUpdate,
+    ip: str | None,
+    frontend_url: str | None = None,
 ) -> User:
     target = await get_department_employee(db, actor, user_id)
     fields = data.model_fields_set
@@ -499,7 +544,22 @@ async def update_department_employee(
         await audit_service.record(db, action, actor=actor, entity_type="user", entity_id=target.id, ip=ip)
 
     await db.commit()
-    return await _reload(db, target.id)
+    updated = await _reload(db, target.id)
+    if changed:
+        invalidate_user_cache(target.id)
+        dept_name = updated.department.name if updated.department else "Assigned"
+        login_url = f"{(frontend_url or resolve_frontend_url()).rstrip('/')}/login"
+        await email_service.send_account_credentials(
+            to=updated.email,
+            full_name=updated.full_name,
+            role="Employee",
+            department_name=dept_name,
+            password=data.password if "password" in changed else None,
+            login_url=login_url,
+            created_by_name=actor.full_name,
+            is_update=True,
+        )
+    return updated
 
 
 async def unlock_department_employee(db: AsyncSession, actor: User, user_id: uuid.UUID, ip: str | None) -> User:
@@ -508,12 +568,13 @@ async def unlock_department_employee(db: AsyncSession, actor: User, user_id: uui
 
 
 async def remove_department_employee(db: AsyncSession, actor: User, user_id: uuid.UUID, ip: str | None) -> None:
-    """Soft delete: keeps the row for audit history and penalty records."""
+    """Permanently delete an employee (and their penalties) from the database."""
     target = await get_department_employee(db, actor, user_id)
-    target.status = UserStatus.removed
-    await revoke_all_sessions(db, target.id)
+    await db.execute(delete(Penalty).where(Penalty.employee_id == target.id))
     await audit_service.record(
         db, AuditAction.USER_REMOVED, actor=actor, entity_type="user", entity_id=target.id,
-        details={"email": target.email}, ip=ip,
+        details={"email": target.email, "role": "employee"}, ip=ip,
     )
+    await db.delete(target)
     await db.commit()
+    invalidate_user_cache(target.id)

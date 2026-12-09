@@ -54,8 +54,9 @@ async def update_employee(
     user_id: uuid.UUID, body: EmployeeUpdate, request: Request,
     actor: User = SupervisorOnly, db: AsyncSession = Depends(get_db),
 ) -> UserOut:
+    frontend_url = auth_service.resolve_frontend_url(request)
     return UserOut.from_user(
-        await user_service.update_department_employee(db, actor, user_id, body, client_ip(request))
+        await user_service.update_department_employee(db, actor, user_id, body, client_ip(request), frontend_url=frontend_url)
     )
 
 

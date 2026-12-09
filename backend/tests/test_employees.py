@@ -83,18 +83,22 @@ async def test_supervisor_cannot_change_role_via_patch_but_can_update_department
     assert r.status_code == 200 and r.json()["role"] == "employee" and r.json()["department"]["code"] == "meat_shop"
 
 
-async def test_remove_is_soft_delete_hides_and_blocks_login(client, world, sup_h, db):
+async def test_remove_hard_deletes_employee_and_allows_recreate(client, world, sup_h, db):
     uid = world.bakery_emp.id
+    email = world.bakery_emp.email
     assert (await client.delete(f"{API}/employees/{uid}", headers=sup_h)).status_code == 204
     assert (await client.get(f"{API}/employees", headers=sup_h)).json()["total"] == 0
     assert (await client.get(f"{API}/employees/{uid}", headers=sup_h)).status_code == 404
     db.expire_all()
     row = await db.scalar(select(User).where(User.id == uid))
-    assert row is not None and row.status == UserStatus.removed
-    r = await client.post(f"{API}/auth/login", json={"email": world.bakery_emp.email, "password": PASSWORD})
-    assert r.status_code == 403 and r.json()["code"] == "ACCOUNT_DISABLED"
+    assert row is None
+    r = await client.post(f"{API}/auth/login", json={"email": email, "password": PASSWORD})
+    assert r.status_code == 401
     assert (await db.scalar(select(AuditLog).where(AuditLog.action == "user.removed", AuditLog.entity_id == str(uid)))) is not None
     assert (await client.delete(f"{API}/employees/{uid}", headers=sup_h)).status_code == 404
+    # Re-creating an employee with the same email succeeds after hard delete.
+    recreate = await client.post(f"{API}/employees", headers=sup_h, json=_body(email=email))
+    assert recreate.status_code == 201
 
 
 async def test_supervisor_can_unlock_own_employee_but_not_other_department(client, world, sup_h):
@@ -139,4 +143,21 @@ async def test_create_employee_sends_credentials_email(client, sup_h, sent_crede
     assert msg["to"] == "fresh.hire@mallsentinel-tests.com"
     assert msg["role"] == "Employee"
     assert msg["password"] == PW
+    assert msg["login_url"] == "https://mallsentinel.vercel.app/login"
+    assert msg["is_update"] == "False"
+
+
+async def test_update_employee_sends_credentials_email(client, world, sup_h, sent_credential_emails):
+    uid = world.bakery_emp.id
+    r = await client.patch(
+        f"{API}/employees/{uid}",
+        headers={**sup_h, "Origin": "https://mallsentinel.vercel.app"},
+        json={"password": PW},
+    )
+    assert r.status_code == 200
+    assert len(sent_credential_emails) == 1
+    msg = sent_credential_emails[0]
+    assert msg["to"] == world.bakery_emp.email
+    assert msg["password"] == PW
+    assert msg["is_update"] == "True"
     assert msg["login_url"] == "https://mallsentinel.vercel.app/login"

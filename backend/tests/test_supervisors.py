@@ -219,3 +219,31 @@ async def test_create_supervisor_sends_credentials_email(client, world, admin_h,
     assert msg["role"] == "Supervisor"
     assert msg["password"] == NEW_PW
     assert msg["login_url"] == "https://mallsentinel.vercel.app/login"
+    assert msg["is_update"] == "False"
+
+
+async def test_update_supervisor_sends_credentials_email(client, world, admin_h, sent_credential_emails):
+    uid = world.bakery_sup.id
+    r = await client.patch(
+        f"{API}/supervisors/{uid}",
+        headers={**admin_h, "Origin": "https://mallsentinel.vercel.app"},
+        json={"password": NEW_PW},
+    )
+    assert r.status_code == 200
+    assert len(sent_credential_emails) == 1
+    msg = sent_credential_emails[0]
+    assert msg["to"] == world.bakery_sup.email
+    assert msg["password"] == NEW_PW
+    assert msg["is_update"] == "True"
+    assert msg["login_url"] == "https://mallsentinel.vercel.app/login"
+
+
+async def test_delete_supervisor_removes_from_db_and_allows_recreate(client, world, admin_h, db):
+    from app.models import User
+    uid = world.bakery_sup.id
+    email = world.bakery_sup.email
+    assert (await client.delete(f"{API}/supervisors/{uid}", headers=admin_h)).status_code == 204
+    db.expire_all()
+    assert await db.scalar(select(User).where(User.id == uid)) is None
+    recreate = await client.post(f"{API}/supervisors", headers=admin_h, json=_payload(world, email=email))
+    assert recreate.status_code == 201

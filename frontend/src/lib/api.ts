@@ -272,6 +272,7 @@ export const api = {
     disable: (id: string) => post<User>(`/supervisors/${id}/disable`),
     enable: (id: string) => post<User>(`/supervisors/${id}/enable`),
     unlock: (id: string) => post<User>(`/supervisors/${id}/unlock`),
+    remove: (id: string) => request<void>(`/supervisors/${id}`, { method: 'DELETE' }),
   },
   employees: {
     list: (params: Pick<UserListParams, 'search' | 'status' | 'page' | 'page_size' | 'sort' | 'order'>) =>

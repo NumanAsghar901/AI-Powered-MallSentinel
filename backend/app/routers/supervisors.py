@@ -64,7 +64,8 @@ async def update_supervisor(
     user_id: uuid.UUID, body: SupervisorUpdate, request: Request,
     actor: User = AdminOnly, db: AsyncSession = Depends(get_db),
 ) -> UserOut:
-    user = await user_service.update_supervisor(db, actor, user_id, body, client_ip(request))
+    frontend_url = auth_service.resolve_frontend_url(request)
+    user = await user_service.update_supervisor(db, actor, user_id, body, client_ip(request), frontend_url=frontend_url)
     await cache.delete("supervisors:stats")
     return UserOut.from_user(user)
 
@@ -94,3 +95,11 @@ async def unlock_supervisor(
     user = await user_service.unlock_supervisor(db, actor, user_id, client_ip(request))
     await cache.delete("supervisors:stats")
     return UserOut.from_user(user)
+
+
+@router.delete("/{user_id}", status_code=204)
+async def remove_supervisor(
+    user_id: uuid.UUID, request: Request, actor: User = AdminOnly, db: AsyncSession = Depends(get_db)
+) -> None:
+    await user_service.remove_supervisor(db, actor, user_id, client_ip(request))
+    await cache.delete("supervisors:stats")

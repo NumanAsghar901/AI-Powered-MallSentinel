@@ -112,18 +112,20 @@ def sent_credential_emails(monkeypatch) -> list[dict[str, str]]:
         full_name: str,
         role: str,
         department_name: str,
-        password: str,
+        password: str | None,
         login_url: str,
         created_by_name: str | None = None,
+        is_update: bool = False,
     ) -> None:
         outbox.append({
             "to": to,
             "full_name": full_name,
             "role": role,
             "department_name": department_name,
-            "password": password,
+            "password": password or "",
             "login_url": login_url,
             "created_by_name": created_by_name or "",
+            "is_update": str(is_update),
         })
 
     monkeypatch.setattr(email_service, "send_account_credentials", fake)

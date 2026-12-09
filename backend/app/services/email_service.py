@@ -280,29 +280,48 @@ async def send_account_credentials(
     full_name: str,
     role: str,
     department_name: str,
-    password: str,
+    password: str | None,
     login_url: str,
     created_by_name: str | None = None,
+    is_update: bool = False,
 ) -> None:
-    """Send sign-in credentials to a newly created supervisor or employee. Never raises on SMTP failure."""
+    """Send sign-in credentials when an account is created or its credentials/info are updated."""
     creator_line = f" by {created_by_name}" if created_by_name else ""
+    if is_update:
+        subject = "Your MallSentinel Account Credentials Updated"
+        heading = "Account Details Updated"
+        intro = f"Your <strong>{html.escape(role)}</strong> account details for the <strong>{html.escape(department_name)}</strong> department have been updated{html.escape(creator_line)}."
+        text_intro = f"Your MallSentinel {role} account details for the {department_name} department have been updated{creator_line}."
+    else:
+        subject = "Your MallSentinel Sign-In Credentials"
+        heading = "Welcome to MallSentinel"
+        intro = f"Your <strong>{html.escape(role)}</strong> account for the <strong>{html.escape(department_name)}</strong> department has been created{html.escape(creator_line)}."
+        text_intro = f"Your MallSentinel {role} account for the {department_name} department has been created{creator_line}."
+
+    password_text = password if password else "Unchanged (use your existing password)"
+    password_html = (
+        f'<span style="color:#f8fafc;font-family:monospace;font-weight:600;">{html.escape(password)}</span>'
+        if password
+        else '<span style="color:#94a3b8;font-style:italic;">Unchanged (use your existing password)</span>'
+    )
+
     text_body = (
         f"Hello {full_name},\n\n"
-        f"Your MallSentinel {role} account for the {department_name} department has been created{creator_line}.\n\n"
+        f"{text_intro}\n\n"
         "Sign-in Credentials:\n"
         f"  Email:    {to}\n"
-        f"  Password: {password}\n"
+        f"  Password: {password_text}\n"
         f"  Sign in:  {login_url}\n\n"
         "For security, please sign in and update your password if needed.\n\n"
         "— MallSentinel"
     )
     inner_html = f"""
       <h3 style="margin:0 0 12px;color:#ffffff;font-size:20px;font-weight:700;letter-spacing:-0.3px;">
-        Welcome to MallSentinel
+        {heading}
       </h3>
       <p style="margin:0 0 18px;color:#cbd5e1;font-size:14px;line-height:1.6;">
         Hello <strong>{html.escape(full_name)}</strong>,<br>
-        Your <strong>{html.escape(role)}</strong> account for the <strong>{html.escape(department_name)}</strong> department has been created{html.escape(creator_line)}.
+        {intro}
       </p>
 
       <table style="width:100%;border-collapse:collapse;background:#0f172a;border-radius:10px;overflow:hidden;border:1px solid #1e293b;margin:18px 0;">
@@ -320,7 +339,7 @@ async def send_account_credentials(
         </tr>
         <tr>
           <td style="padding:12px 16px;color:#94a3b8;font-size:13px;">Password</td>
-          <td style="padding:12px 16px;color:#f8fafc;font-size:14px;font-family:monospace;font-weight:600;">{html.escape(password)}</td>
+          <td style="padding:12px 16px;font-size:14px;">{password_html}</td>
         </tr>
       </table>
 
@@ -336,6 +355,6 @@ async def send_account_credentials(
 
     html_body = _shell(inner_html)
     try:
-        await send_email(to, "Your MallSentinel Sign-In Credentials", text_body, html_body)
-    except Exception:  # noqa: BLE001 - email failure must not block account creation
+        await send_email(to, subject, text_body, html_body)
+    except Exception:  # noqa: BLE001 - email failure must not block account creation/update
         logger.exception("Failed to send account credentials email to %s", to)

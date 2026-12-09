@@ -218,7 +218,7 @@ export function EmployeesPage() {
                   )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem destructive onSelect={() => setToRemove(u)}>
-                    <Trash2 /> Remove
+                    <Trash2 /> Delete
                   </DropdownMenuItem>
                 </>
               )}
@@ -255,13 +255,12 @@ export function EmployeesPage() {
       <ConfirmDialog
         open={toRemove !== null}
         onOpenChange={(o) => !o && setToRemove(null)}
-        title={`Remove ${toRemove?.full_name ?? 'employee'}?`}
-        description="They will lose access immediately and disappear from this list. Their past records are kept for audit purposes."
-        confirmLabel="Remove employee"
+        title={`Delete ${toRemove?.full_name ?? 'employee'}?`}
+        description="This permanently deletes the employee and their penalty records from the database. You can re-create an account with the same email later."
+        confirmLabel="Delete employee"
         destructive
         loading={remove.isPending}
         onConfirm={() => toRemove && remove.mutate(toRemove)}
-
       />
     </>
   )
